@@ -8,3 +8,5 @@ pgvector
 python-dotenv
 python-multipart
 pypdf
+httpx
+pytest
