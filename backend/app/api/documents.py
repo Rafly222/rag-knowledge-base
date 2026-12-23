@@ -10,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.models import Document, DocumentChunk
 from app.schemas.document import DocumentResponse, DocumentUploadResponse
+from app.services.embedding import EmbeddingError, generate_embeddings
 from app.services.parser import (
     DocumentParseError,
-    FileTooLargeError,
     MAX_UPLOAD_SIZE_BYTES,
     chunk_text,
     extract_text,
@@ -45,29 +45,41 @@ async def upload_document(
         ) from exc
 
     file_bytes = await file.read(MAX_UPLOAD_SIZE_BYTES + 1)
-    try:
-        content = await asyncio.to_thread(extract_text, file.filename, file_bytes)
-    except FileTooLargeError as exc:
+    if len(file_bytes) > MAX_UPLOAD_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=str(exc),
-        ) from exc
-    except (DocumentParseError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+            detail="File exceeds the 10 MB upload limit",
+        )
 
-    chunks = chunk_text(content)
     document = Document(
         id=uuid.uuid4(),
         filename=file.filename,
         content_type=file.content_type or "application/octet-stream",
         file_size=len(file_bytes),
-        chunk_count=len(chunks),
+        chunk_count=0,
+        status="processing",
     )
     db.add(document)
-    await db.flush()
+    await db.commit()
+
+    try:
+        content = await asyncio.to_thread(extract_text, file.filename, file_bytes)
+        chunks = chunk_text(content)
+        embeddings = await generate_embeddings(chunks)
+    except (DocumentParseError, ValueError, EmbeddingError) as exc:
+        await db.rollback()
+        failed_document = await db.get(Document, document.id)
+        if failed_document is None:
+            raise RuntimeError("Document disappeared while processing upload") from exc
+        failed_document.status = "failed"
+        failed_document.error_message = str(exc)[:500]
+        await db.commit()
+        await db.refresh(failed_document)
+        return DocumentUploadResponse.model_validate(failed_document)
+
+    document.chunk_count = len(chunks)
+    document.status = "indexed"
+    document.error_message = None
 
     db.add_all(
         [
@@ -75,8 +87,11 @@ async def upload_document(
                 document_id=document.id,
                 chunk_index=chunk_index,
                 content=chunk,
+                embedding=embedding,
             )
-            for chunk_index, chunk in enumerate(chunks)
+            for chunk_index, (chunk, embedding) in enumerate(
+                zip(chunks, embeddings, strict=True)
+            )
         ]
     )
     await db.commit()
