@@ -6,3 +6,5 @@ alembic
 pydantic-settings
 pgvector
 python-dotenv
+python-multipart
+pypdf
