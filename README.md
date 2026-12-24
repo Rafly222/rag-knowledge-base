@@ -205,7 +205,7 @@ Build the frontend and restart both services:
 ```bash
 (
   cd frontend
-  npm install && npm run build
+  npm ci && npm run build
 )
 sudo systemctl restart rag-backend rag-frontend
 ```
