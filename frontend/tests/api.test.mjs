@@ -34,6 +34,56 @@ test("lists documents from the configured API base URL", async () => {
   assert.equal(requestedUrl, "http://localhost:8000/api/documents");
 });
 
+test("sends chat requests with the backend contract and returns citations", async () => {
+  let request;
+  const chatResponse = {
+    answer: "A grounded answer.",
+    citations: [
+      {
+        document_id: "document-1",
+        document_name: "notes.md",
+        chunk_index: 2,
+        excerpt: "Relevant source text."
+      }
+    ]
+  };
+  globalThis.fetch = async (url, init) => {
+    request = { url: String(url), ...init };
+    return new Response(JSON.stringify(chatResponse), { status: 200 });
+  };
+
+  assert.deepEqual(
+    await api.sendChatMessage({ query: "What happened?", document_id: "document-1" }),
+    chatResponse
+  );
+  assert.equal(request.url, "http://localhost:8000/api/chat");
+  assert.equal(request.method, "POST");
+  assert.equal(request.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(request.body), {
+    query: "What happened?",
+    document_id: "document-1"
+  });
+});
+
+test("explains chat service network and HTTP failures", async () => {
+  globalThis.fetch = async () => {
+    throw new TypeError("fetch failed");
+  };
+  await assert.rejects(
+    api.sendChatMessage({ query: "What happened?" }),
+    /backend is running and CORS allows this frontend/
+  );
+
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ detail: "Unable to generate a grounded answer" }), {
+      status: 502
+    });
+  await assert.rejects(
+    api.sendChatMessage({ query: "What happened?" }),
+    /status 502: Unable to generate a grounded answer/
+  );
+});
+
 test("deletes a document without parsing the empty response body", async () => {
   let request;
   globalThis.fetch = async (url, init) => {
