@@ -4,11 +4,13 @@ export interface HealthResponse {
 
 export interface Document {
   id: string;
-  file_name: string;
-  file_type: string;
-  status: "processing" | "ready" | "failed";
-  created_at: string;
+  filename: string;
+  content_type: string;
+  file_size: number;
   chunk_count: number;
+  status: "processing" | "indexed" | "failed";
+  error_message: string | null;
+  created_at: string;
 }
 
 export interface DocumentChunk {
