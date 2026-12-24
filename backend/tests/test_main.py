@@ -6,7 +6,11 @@ from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.main import health
+from app.main import app, health
+
+
+def test_chat_endpoint_is_registered() -> None:
+    assert "post" in app.openapi()["paths"]["/api/chat"]
 
 
 def test_health_returns_ok_when_database_and_vector_are_available() -> None:

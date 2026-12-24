@@ -3,11 +3,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.chat import router as chat_router
 from app.api.documents import router as documents_router
 from app.db.session import get_db
 
 app = FastAPI()
 app.include_router(documents_router)
+app.include_router(chat_router)
 
 
 @app.get("/health")
