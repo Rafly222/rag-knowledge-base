@@ -134,7 +134,7 @@ def test_chat_without_matches_returns_absence_answer_without_completion(
 
     completion = AsyncMock()
     session = AsyncMock()
-    session.execute.return_value = SimpleNamespace(all=lambda: [])
+    session.execute.return_value = SimpleNamespace(all=list)
     monkeypatch.setattr(rag, "generate_embeddings", embed_query)
     monkeypatch.setattr(rag, "_generate_answer", completion)
 

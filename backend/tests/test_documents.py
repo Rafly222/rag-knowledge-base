@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -12,7 +12,7 @@ from starlette.datastructures import UploadFile
 from app.api.documents import delete_document, list_documents, upload_document
 from app.models import Document, DocumentChunk
 from app.services.embedding import EmbeddingError
-from app.services.parser import DocumentParseError, MAX_UPLOAD_SIZE_BYTES
+from app.services.parser import MAX_UPLOAD_SIZE_BYTES, DocumentParseError
 
 
 def test_upload_persists_document_and_chunks(
@@ -22,7 +22,7 @@ def test_upload_persists_document_and_chunks(
     committed_statuses: list[str] = []
 
     async def set_created_at(document: Document) -> None:
-        document.created_at = datetime.now(timezone.utc)
+        document.created_at = datetime.now(UTC)
 
     async def record_commit() -> None:
         committed_statuses.append(db.add.call_args.args[0].status)
@@ -65,7 +65,7 @@ def test_upload_marks_document_failed_when_embedding_fails(
         committed_statuses.append(db.add.call_args.args[0].status)
 
     async def set_created_at(document: Document) -> None:
-        document.created_at = datetime.now(timezone.utc)
+        document.created_at = datetime.now(UTC)
 
     monkeypatch.setattr("app.api.documents.generate_embeddings", fail_to_embed)
     db.commit.side_effect = record_commit
@@ -93,7 +93,7 @@ def test_upload_marks_document_failed_when_parsing_fails(
         raise DocumentParseError("Unable to read the uploaded PDF")
 
     async def set_created_at(document: Document) -> None:
-        document.created_at = datetime.now(timezone.utc)
+        document.created_at = datetime.now(UTC)
 
     monkeypatch.setattr("app.api.documents.extract_text", fail_to_parse)
     db.get.side_effect = lambda _model, _document_id: db.add.call_args.args[0]
@@ -143,7 +143,7 @@ def test_list_documents_returns_metadata_in_database_order() -> None:
         file_size=12,
         chunk_count=2,
         status="indexed",
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     db.scalars.return_value = [document]
 
@@ -174,7 +174,7 @@ def test_delete_commits_document_removal() -> None:
         content_type="text/plain",
         file_size=12,
         chunk_count=0,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     db.get.return_value = document
 

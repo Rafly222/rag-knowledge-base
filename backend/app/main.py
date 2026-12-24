@@ -1,4 +1,7 @@
+from typing import Annotated
+
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.chat import router as chat_router
 from app.api.documents import router as documents_router
 from app.db.session import get_db
-from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 app.add_middleware(
@@ -24,7 +26,7 @@ app.include_router(chat_router)
 
 
 @app.get("/health")
-async def health(db: AsyncSession = Depends(get_db)) -> dict[str, str]:
+async def health(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, str]:
     try:
         await db.execute(text("SELECT 1"))
         vector_available: bool | None = await db.scalar(

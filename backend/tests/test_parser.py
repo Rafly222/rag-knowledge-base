@@ -1,4 +1,5 @@
 from io import BytesIO
+from typing import Self
 
 import pytest
 
@@ -49,7 +50,7 @@ def test_extracts_pdf_as_markdown_with_tables(
     markdown = "# Report\n\n| Name | Value |\n| --- | --- |\n| Alpha | 10 |"
 
     class FakeDocument:
-        def __enter__(self) -> "FakeDocument":
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *args: object) -> None:
@@ -88,7 +89,7 @@ def test_pdf_markdown_failure_or_empty_result_uses_pypdf_fallback(
     markdown_result: str | RuntimeError,
 ) -> None:
     class FakeDocument:
-        def __enter__(self) -> "FakeDocument":
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *args: object) -> None:
