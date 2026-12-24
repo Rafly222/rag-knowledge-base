@@ -11,10 +11,13 @@ class Settings(BaseSettings):
         "@localhost:5433/rag_knowledge_base"
     )
     embedding_provider: Literal["gemini", "openai"] = "gemini"
+    chat_provider: Literal["gemini", "openai"] = "gemini"
     gemini_api_key: str | None = None
     openai_api_key: str | None = None
     embedding_model: str = "gemini-embedding-001"
     embedding_dim: int = Field(default=768, gt=0)
+    chat_model: str = "gemini-2.0-flash"
+    top_k_default: int = Field(default=5, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[2] / ".env",
