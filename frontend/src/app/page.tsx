@@ -54,32 +54,35 @@ export default function HomePage() {
     (document) => document.id === selectedDocumentId
   );
 
-  const refreshDocuments = useCallback(async () => {
+  const applyDocuments = useCallback((nextDocuments: Document[]) => {
     setDocumentsError(null);
-    setDocumentsLoading(true);
-
-    try {
-      const nextDocuments = await getDocuments();
-      setDocuments(nextDocuments);
-      setSelectedDocumentIds((currentIds) =>
-        currentIds.filter((id) =>
-          nextDocuments.some(
-            (document) => document.id === id && document.status === "indexed"
-          )
+    setDocuments(nextDocuments);
+    setSelectedDocumentIds((currentIds) =>
+      currentIds.filter((id) =>
+        nextDocuments.some(
+          (document) => document.id === id && document.status === "indexed"
         )
-      );
-    } catch (error) {
-      setDocumentsError(
-        error instanceof Error ? error.message : "Could not load documents."
-      );
-    } finally {
-      setDocumentsLoading(false);
-    }
+      )
+    );
+    setDocumentsLoading(false);
   }, []);
 
+  const handleDocumentLoadError = useCallback((error: unknown) => {
+    setDocumentsError(
+      error instanceof Error ? error.message : "Could not load documents."
+    );
+    setDocumentsLoading(false);
+  }, []);
+
+  const refreshDocuments = useCallback(() => {
+    setDocumentsError(null);
+    setDocumentsLoading(true);
+    return getDocuments().then(applyDocuments, handleDocumentLoadError);
+  }, [applyDocuments, handleDocumentLoadError]);
+
   useEffect(() => {
-    void refreshDocuments();
-  }, [refreshDocuments]);
+    void getDocuments().then(applyDocuments, handleDocumentLoadError);
+  }, [applyDocuments, handleDocumentLoadError]);
 
   useEffect(() => {
     bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

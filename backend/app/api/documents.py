@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -12,8 +13,8 @@ from app.models import Document, DocumentChunk
 from app.schemas.document import DocumentResponse, DocumentUploadResponse
 from app.services.embedding import EmbeddingError, generate_embeddings
 from app.services.parser import (
-    DocumentParseError,
     MAX_UPLOAD_SIZE_BYTES,
+    DocumentParseError,
     chunk_text,
     extract_text,
     validate_file_extension,
@@ -28,8 +29,8 @@ router = APIRouter(prefix="/api/documents", tags=["documents"])
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_document(
-    file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    file: Annotated[UploadFile, File(...)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> DocumentUploadResponse:
     if not file.filename:
         raise HTTPException(
@@ -101,7 +102,7 @@ async def upload_document(
 
 @router.get("", response_model=list[DocumentResponse])
 async def list_documents(
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[DocumentResponse]:
     result = await db.scalars(
         select(Document).order_by(Document.created_at.desc(), Document.id.desc())
@@ -112,7 +113,7 @@ async def list_documents(
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_document(
     document_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Response:
     document = await db.get(Document, document_id)
     if document is None:
