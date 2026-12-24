@@ -8,5 +8,7 @@ pgvector
 python-dotenv
 python-multipart
 pypdf
+pymupdf>=1.28,<2
+pymupdf4llm>=1.28,<2
 httpx
 pytest
