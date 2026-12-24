@@ -1,4 +1,5 @@
 import type { Document, HealthResponse } from "@/types";
+import type { ChatRequest, ChatResponse } from "@/types/chat";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
   /\/+$/,
@@ -18,6 +19,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
 async function getErrorMessage(response: Response): Promise<string> {
   const responseText = await response.text();
+  const statusMessage = `API request failed with status ${response.status}`;
 
   if (responseText) {
     try {
@@ -28,14 +30,16 @@ async function getErrorMessage(response: Response): Promise<string> {
         "detail" in body &&
         typeof body.detail === "string"
       ) {
-        return body.detail;
+        return `${statusMessage}: ${body.detail}`;
       }
     } catch {
-      return responseText;
+      return `${statusMessage}: ${responseText}`;
     }
+
+    return `${statusMessage}: ${responseText}`;
   }
 
-  return `API request failed with status ${response.status}`;
+  return statusMessage;
 }
 
 export function checkHealth(): Promise<HealthResponse> {
@@ -44,6 +48,24 @@ export function checkHealth(): Promise<HealthResponse> {
 
 export function getDocuments(): Promise<Document[]> {
   return apiFetch<Document[]>("/api/documents", { cache: "no-store" });
+}
+
+export async function sendChatMessage(request: ChatRequest): Promise<ChatResponse> {
+  try {
+    return await apiFetch<ChatResponse>("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request)
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        "Unable to reach the chat service. Check that the backend is running and CORS allows this frontend."
+      );
+    }
+
+    throw error;
+  }
 }
 
 export function uploadDocument(

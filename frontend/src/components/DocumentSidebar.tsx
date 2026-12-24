@@ -54,21 +54,10 @@ export default function DocumentSidebar({
   const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const indexedDocuments = documents.filter((document) => document.status === "indexed");
-  const allIndexedSelected =
-    indexedDocuments.length > 0 &&
-    indexedDocuments.every((document) => selectedDocumentIds.includes(document.id));
 
   function toggleDocument(documentId: string) {
-    const nextIds = selectedDocumentIds.includes(documentId)
-      ? selectedDocumentIds.filter((selectedId) => selectedId !== documentId)
-      : [...selectedDocumentIds, documentId];
+    const nextIds = selectedDocumentIds.includes(documentId) ? [] : [documentId];
     onSelectionChange(nextIds);
-  }
-
-  function toggleAllIndexed() {
-    onSelectionChange(
-      allIndexedSelected ? [] : indexedDocuments.map((document) => document.id)
-    );
   }
 
   async function handleDelete(document: Document) {
@@ -102,13 +91,7 @@ export default function DocumentSidebar({
           </h2>
         )}
         {!isCollapsed && indexedDocuments.length > 0 && (
-          <button
-            className="text-xs font-medium text-forest hover:text-ink disabled:text-stone-400"
-            onClick={toggleAllIndexed}
-            type="button"
-          >
-            {allIndexedSelected ? "Clear" : "Select all"}
-          </button>
+          <span className="text-[11px] text-stone-400">Choose one source</span>
         )}
         {isCollapsed && (
           <span className="hidden text-xs font-semibold uppercase tracking-[0.12em] text-stone-500 md:block">
