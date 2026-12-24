@@ -4,15 +4,14 @@ import {
   ArrowUp,
   ChevronLeft,
   ChevronRight,
-  FileText,
   Menu,
-  Plus,
-  Search,
   Sparkles,
-  Upload,
   X
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import DocumentSidebar from "@/components/DocumentSidebar";
+import { deleteDocument, getDocuments } from "@/lib/api";
+import type { Document } from "@/types";
 
 const starterPrompts = [
   "Summarize my documents",
@@ -24,6 +23,47 @@ export default function HomePage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(true);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
+
+  const refreshDocuments = useCallback(async () => {
+    setDocumentsError(null);
+    setDocumentsLoading(true);
+
+    try {
+      const nextDocuments = await getDocuments();
+      setDocuments(nextDocuments);
+      setSelectedDocumentIds((currentIds) =>
+        currentIds.filter((id) =>
+          nextDocuments.some(
+            (document) => document.id === id && document.status === "indexed"
+          )
+        )
+      );
+    } catch (error) {
+      setDocumentsError(
+        error instanceof Error ? error.message : "Could not load documents."
+      );
+    } finally {
+      setDocumentsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshDocuments();
+  }, [refreshDocuments]);
+
+  async function handleDeleteDocument(documentId: string) {
+    await deleteDocument(documentId);
+    setDocuments((currentDocuments) =>
+      currentDocuments.filter((document) => document.id !== documentId)
+    );
+    setSelectedDocumentIds((currentIds) =>
+      currentIds.filter((id) => id !== documentId)
+    );
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -85,47 +125,21 @@ export default function HomePage() {
           </button>
         </div>
 
-        <div className={`${sidebarCollapsed ? "md:px-3" : "px-5"} flex-1 overflow-y-auto py-6`}>
-          <div className="mb-5 flex items-center justify-between">
-            {!sidebarCollapsed && (
-              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
-                Your documents
-              </h2>
-            )}
-            {sidebarCollapsed && <span className="hidden md:block" />}
-            <button
-              aria-label="Search documents"
-              className="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-ink"
-              type="button"
-            >
-              <Search aria-hidden="true" size={17} />
-            </button>
-          </div>
-
-          <button
-            className={`flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50 px-3 py-3 text-sm font-medium text-forest transition hover:border-forest/40 hover:bg-mint ${
-              sidebarCollapsed ? "md:px-0" : ""
-            }`}
-            type="button"
-          >
-            <Upload aria-hidden="true" size={17} />
-            <span className={sidebarCollapsed ? "md:hidden" : ""}>Upload documents</span>
-            <span className="hidden md:inline-flex" aria-hidden="true">
-              {sidebarCollapsed ? <Plus size={16} /> : null}
-            </span>
-          </button>
-
-          {!sidebarCollapsed && (
-            <div className="mt-10 rounded-2xl border border-stone-100 bg-stone-50/80 px-5 py-7 text-center">
-              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-white text-stone-400 shadow-sm ring-1 ring-stone-100">
-                <FileText aria-hidden="true" size={21} />
-              </div>
-              <p className="text-sm font-medium text-ink">Your library starts here</p>
-              <p className="mx-auto mt-2 max-w-[190px] text-xs leading-5 text-stone-500">
-                Add PDFs, notes, or text files to build a searchable knowledge base.
-              </p>
-            </div>
-          )}
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto py-6 ${
+            sidebarCollapsed ? "px-3" : "px-5"
+          }`}
+        >
+          <DocumentSidebar
+            documents={documents}
+            isCollapsed={sidebarCollapsed}
+            isLoading={documentsLoading}
+            loadError={documentsError}
+            onDeleteDocument={handleDeleteDocument}
+            onRefresh={refreshDocuments}
+            onSelectionChange={setSelectedDocumentIds}
+            selectedDocumentIds={selectedDocumentIds}
+          />
         </div>
 
         <div className={`${sidebarCollapsed ? "md:px-3" : "px-5"} border-t border-stone-100 py-4`}>
@@ -162,8 +176,16 @@ export default function HomePage() {
             </div>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600">
-            <span className="size-1.5 rounded-full bg-amber-400" />
-            No sources yet
+            <span
+              className={`size-1.5 rounded-full ${
+                selectedDocumentIds.length > 0 ? "bg-emerald-500" : "bg-amber-400"
+              }`}
+            />
+            {selectedDocumentIds.length > 0
+              ? `${selectedDocumentIds.length} active ${
+                  selectedDocumentIds.length === 1 ? "source" : "sources"
+                }`
+              : "No sources selected"}
           </div>
         </header>
 
@@ -216,7 +238,13 @@ export default function HomePage() {
                 value={draft}
               />
               <div className="flex items-center justify-between px-1 pb-1">
-                <p className="text-xs text-stone-400">Upload documents to start chatting</p>
+                <p className="text-xs text-stone-400">
+                  {selectedDocumentIds.length > 0
+                    ? `${selectedDocumentIds.length} indexed ${
+                        selectedDocumentIds.length === 1 ? "document" : "documents"
+                      } selected`
+                    : "Select indexed documents to start chatting"}
+                </p>
                 <button
                   aria-label="Send message"
                   className="flex size-9 items-center justify-center rounded-xl bg-forest text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-400"
