@@ -165,6 +165,63 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The API is at [http://localhost:8000](http://localhost:8000); its health endpoint is `/health`.
 
+## Production Deployment & Runbook
+
+The following production architecture and configuration are user-provided deployment details; they are separate from the checked-in local development defaults above. No production credentials or server IP are included.
+
+### Production services
+
+- **Frontend:** [https://rag.akupastibisa.web.id](https://rag.akupastibisa.web.id), built with Next.js 16 and served by `rag-frontend.service` on `127.0.0.1:3000`.
+- **Backend:** FastAPI served by `rag-backend.service` using the backend Python virtual environment and Uvicorn on `127.0.0.1:8000`. The [Swagger UI](https://api-rag.akupastibisa.web.id/docs) is available at `https://api-rag.akupastibisa.web.id/docs`.
+- **Database:** PostgreSQL 16 with `pgvector` in Docker Compose.
+- **Host and proxy:** Azure VM running Ubuntu B2ats_v2 (2 vCPU, 1 GiB RAM, and a 2 GB swapfile). Nginx reverse proxies to the frontend and backend; free HTTPS certificates are provided by Let's Encrypt and managed with Certbot.
+
+### Environment configuration
+
+Configure these files on the production VM; keep credentials private and do not commit them:
+
+- Root `.env`: Docker Compose PostgreSQL settings, including the production database password.
+- `backend/.env`: `DATABASE_URL` configured for the production PostgreSQL port, and `GEMINI_API_KEY`.
+- `frontend/.env.production`: set `NEXT_PUBLIC_API_URL=https://api-rag.akupastibisa.web.id`. This value must be present when building the frontend.
+
+### Redeploy
+
+Run these commands from the repository root on the production VM. The backend virtual environment is assumed to be at `backend/.venv`.
+
+Pull the latest `main` and update the backend:
+
+```bash
+git pull origin main
+(
+  cd backend
+  source .venv/bin/activate
+  python -m pip install -r requirements.txt
+  alembic upgrade head
+)
+```
+
+Build the frontend and restart both services:
+
+```bash
+(
+  cd frontend
+  npm ci && npm run build
+)
+sudo systemctl restart rag-backend rag-frontend
+```
+
+### Monitoring and Nginx
+
+Run `docker compose ps` from the repository root. The systemd and Nginx commands can run from any working directory:
+
+```bash
+docker compose ps
+sudo systemctl status rag-backend rag-frontend
+sudo journalctl -u rag-backend -f
+sudo journalctl -u rag-frontend -f
+sudo nginx -t && sudo systemctl reload nginx
+```
+
 ## API reference
 
 The API is served locally at `http://localhost:8000`.
