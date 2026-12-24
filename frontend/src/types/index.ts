@@ -21,25 +21,4 @@ export interface DocumentChunk {
   page_number?: number | null;
 }
 
-export interface SourceCitation {
-  document_id: string;
-  document_name: string;
-  chunk_index: number;
-  page_number?: number | null;
-}
-
-export interface ChatMessage {
-  role: "user" | "assistant";
-  content: string;
-  sources?: SourceCitation[];
-}
-
-export interface ChatRequest {
-  message: string;
-  document_ids?: string[];
-}
-
-export interface ChatResponse {
-  answer: string;
-  sources: SourceCitation[];
-}
+export type { ChatMessage, ChatRequest, ChatResponse, Citation } from "./chat";

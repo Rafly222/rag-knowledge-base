@@ -1,17 +1,29 @@
 "use client";
 
 import {
+  AlertCircle,
   ArrowUp,
   ChevronLeft,
   ChevronRight,
+  LoaderCircle,
   Menu,
+  RotateCcw,
   Sparkles,
   X
 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent
+} from "react";
+import ChatMessageBubble from "@/components/ChatMessageBubble";
 import DocumentSidebar from "@/components/DocumentSidebar";
-import { deleteDocument, getDocuments } from "@/lib/api";
+import { deleteDocument, getDocuments, sendChatMessage } from "@/lib/api";
 import type { Document } from "@/types";
+import type { ChatMessage, ChatRequest } from "@/types/chat";
 
 const starterPrompts = [
   "Summarize my documents",
@@ -27,6 +39,20 @@ export default function HomePage() {
   const [documentsLoading, setDocumentsLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isSending, setIsSending] = useState(false);
+  const [chatError, setChatError] = useState<{
+    request: ChatRequest;
+    message: string;
+  } | null>(null);
+  const messageSequence = useRef(0);
+  const bottomAnchorRef = useRef<HTMLDivElement>(null);
+  const indexedDocuments = documents.filter((document) => document.status === "indexed");
+  const hasIndexedDocuments = indexedDocuments.length > 0;
+  const selectedDocumentId = selectedDocumentIds[0];
+  const selectedDocument = documents.find(
+    (document) => document.id === selectedDocumentId
+  );
 
   const refreshDocuments = useCallback(async () => {
     setDocumentsError(null);
@@ -55,6 +81,10 @@ export default function HomePage() {
     void refreshDocuments();
   }, [refreshDocuments]);
 
+  useEffect(() => {
+    bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, isSending, chatError]);
+
   async function handleDeleteDocument(documentId: string) {
     await deleteDocument(documentId);
     setDocuments((currentDocuments) =>
@@ -65,8 +95,74 @@ export default function HomePage() {
     );
   }
 
+  function createMessage(
+    role: ChatMessage["role"],
+    content: string,
+    citations?: ChatMessage["citations"]
+  ): ChatMessage {
+    messageSequence.current += 1;
+    return {
+      id: `message-${messageSequence.current}`,
+      role,
+      content,
+      ...(citations ? { citations } : {})
+    };
+  }
+
+  async function submitMessage(
+    query: string,
+    appendUserMessage = true,
+    retryRequest?: ChatRequest
+  ) {
+    const normalizedQuery = query.trim();
+    if (!normalizedQuery || isSending || !hasIndexedDocuments) {
+      return;
+    }
+
+    const request: ChatRequest = retryRequest ?? {
+      query: normalizedQuery,
+      ...(selectedDocumentId ? { document_id: selectedDocumentId } : {})
+    };
+    if (appendUserMessage) {
+      setMessages((currentMessages) => [
+        ...currentMessages,
+        createMessage("user", normalizedQuery)
+      ]);
+      setDraft("");
+    }
+    setChatError(null);
+    setIsSending(true);
+
+    try {
+      const response = await sendChatMessage(request);
+      setMessages((currentMessages) => [
+        ...currentMessages,
+        createMessage("assistant", response.answer, response.citations)
+      ]);
+    } catch (error) {
+      setChatError({
+        request,
+        message: error instanceof Error ? error.message : "The chat request failed."
+      });
+    } finally {
+      setIsSending(false);
+    }
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void submitMessage(draft);
+  }
+
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      void submitMessage(draft);
+    }
   }
 
   return (
@@ -169,7 +265,9 @@ export default function HomePage() {
               <Menu aria-hidden="true" size={19} />
             </button>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-ink">New conversation</p>
+              <p className="truncate text-sm font-semibold text-ink">
+                {messages.length > 0 ? "Document chat" : "New conversation"}
+              </p>
               <p className="mt-0.5 hidden text-xs text-stone-500 sm:block">
                 Answers grounded in your knowledge
               </p>
@@ -178,87 +276,171 @@ export default function HomePage() {
           <div className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600">
             <span
               className={`size-1.5 rounded-full ${
-                selectedDocumentIds.length > 0 ? "bg-emerald-500" : "bg-amber-400"
+                selectedDocument
+                  ? "bg-emerald-500"
+                  : hasIndexedDocuments
+                    ? "bg-forest"
+                    : "bg-amber-400"
               }`}
             />
-            {selectedDocumentIds.length > 0
-              ? `${selectedDocumentIds.length} active ${
-                  selectedDocumentIds.length === 1 ? "source" : "sources"
-                }`
-              : "No sources selected"}
+            <span className="max-w-[180px] truncate">
+              {selectedDocument
+                ? selectedDocument.filename
+                : hasIndexedDocuments
+                  ? "All indexed sources"
+                  : "No indexed sources"}
+            </span>
           </div>
         </header>
 
-        <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-8 sm:px-8">
-          <div className="w-full max-w-[680px]">
-            <div className="mx-auto mb-7 flex size-[68px] items-center justify-center rounded-[22px] bg-mint text-forest ring-1 ring-forest/5">
-              <Sparkles aria-hidden="true" size={29} strokeWidth={1.8} />
-            </div>
-            <div className="mb-9 text-center">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-forest">
-                A little more clarity
-              </p>
-              <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-[38px]">
-                Your ideas, understood.
-              </h1>
-              <p className="mx-auto mt-4 max-w-[470px] text-sm leading-6 text-stone-500 sm:text-base">
-                Bring your documents together and ask thoughtful questions. Every answer stays
-                grounded in your sources.
-              </p>
-            </div>
+        <section className="flex min-h-0 flex-1 flex-col">
+          <div
+            className={`min-h-0 flex-1 overflow-y-auto px-5 py-8 sm:px-8 ${
+              messages.length === 0 ? "flex" : ""
+            }`}
+          >
+            {messages.length === 0 ? (
+              <div className="my-auto w-full">
+                <div className="mx-auto max-w-[680px]">
+                  <div className="mx-auto mb-7 flex size-[68px] items-center justify-center rounded-[22px] bg-mint text-forest ring-1 ring-forest/5">
+                    <Sparkles aria-hidden="true" size={29} strokeWidth={1.8} />
+                  </div>
+                  <div className="mb-9 text-center">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-forest">
+                      A little more clarity
+                    </p>
+                    <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-[38px]">
+                      Your ideas, understood.
+                    </h1>
+                    <p className="mx-auto mt-4 max-w-[470px] text-sm leading-6 text-stone-500 sm:text-base">
+                      Bring your documents together and ask thoughtful questions. Every answer
+                      stays grounded in your sources.
+                    </p>
+                  </div>
 
-            <div className="mb-8 grid gap-3 sm:grid-cols-3">
-              {starterPrompts.map((prompt) => (
-                <button
-                  className="rounded-2xl border border-stone-200/80 bg-white px-4 py-4 text-left text-sm leading-5 text-stone-600 shadow-sm transition hover:-translate-y-0.5 hover:border-forest/30 hover:text-ink hover:shadow-soft"
-                  key={prompt}
-                  onClick={() => setDraft(prompt)}
-                  type="button"
-                >
-                  <span className="mb-3 block text-forest">
-                    <Sparkles aria-hidden="true" size={16} />
-                  </span>
-                  {prompt}
-                </button>
-              ))}
-            </div>
-
-            <form
-              className="rounded-[22px] border border-stone-200 bg-white p-3 shadow-soft"
-              onSubmit={handleSubmit}
-            >
-              <label className="sr-only" htmlFor="message">
-                Ask a question about your documents
-              </label>
-              <textarea
-                className="min-h-[72px] w-full resize-none bg-transparent px-3 pt-2 text-sm text-ink outline-none placeholder:text-stone-400"
-                id="message"
-                onChange={(event) => setDraft(event.target.value)}
-                placeholder="Ask a question about your documents..."
-                value={draft}
-              />
-              <div className="flex items-center justify-between px-1 pb-1">
-                <p className="text-xs text-stone-400">
-                  {selectedDocumentIds.length > 0
-                    ? `${selectedDocumentIds.length} indexed ${
-                        selectedDocumentIds.length === 1 ? "document" : "documents"
-                      } selected`
-                    : "Select indexed documents to start chatting"}
-                </p>
-                <button
-                  aria-label="Send message"
-                  className="flex size-9 items-center justify-center rounded-xl bg-forest text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-400"
-                  disabled
-                  type="submit"
-                >
-                  <ArrowUp aria-hidden="true" size={18} />
-                </button>
+                  <div className="mb-4 grid gap-3 sm:grid-cols-3">
+                    {starterPrompts.map((prompt) => (
+                      <button
+                        className="rounded-2xl border border-stone-200/80 bg-white px-4 py-4 text-left text-sm leading-5 text-stone-600 shadow-sm transition hover:-translate-y-0.5 hover:border-forest/30 hover:text-ink hover:shadow-soft disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={!hasIndexedDocuments}
+                        key={prompt}
+                        onClick={() => setDraft(prompt)}
+                        type="button"
+                      >
+                        <span className="mb-3 block text-forest">
+                          <Sparkles aria-hidden="true" size={16} />
+                        </span>
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                  {!hasIndexedDocuments && (
+                    <p className="text-center text-xs text-stone-400">
+                      Index a document to start chatting.
+                    </p>
+                  )}
+                </div>
               </div>
-            </form>
+            ) : (
+              <div className="mx-auto w-full max-w-[800px] py-2">
+                <div className="space-y-6">
+                  {messages.map((message) => (
+                    <ChatMessageBubble key={message.id} message={message} />
+                  ))}
+                </div>
+                {isSending && (
+                  <div
+                    aria-live="polite"
+                    className="mt-6 flex items-center gap-3 text-sm text-stone-500"
+                    role="status"
+                  >
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="animate-spin text-forest"
+                      size={18}
+                    />
+                    Preparing an answer from your sources...
+                  </div>
+                )}
+                {chatError && (
+                  <div
+                    className="mt-6 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+                    role="alert"
+                  >
+                    <div className="flex items-start gap-2">
+                      <AlertCircle aria-hidden="true" className="mt-0.5 shrink-0" size={17} />
+                      <p>{chatError.message}</p>
+                    </div>
+                    <button
+                      className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-800 transition hover:bg-red-100 sm:self-auto"
+                      onClick={() =>
+                        void submitMessage(
+                          chatError.request.query,
+                          false,
+                          chatError.request
+                        )
+                      }
+                      type="button"
+                    >
+                      <RotateCcw aria-hidden="true" size={14} />
+                      Retry
+                    </button>
+                  </div>
+                )}
+                <div ref={bottomAnchorRef} />
+              </div>
+            )}
+          </div>
 
-            <p className="mt-4 text-center text-xs text-stone-400">
-              Context can make mistakes. Check important details against your sources.
-            </p>
+          <div className="shrink-0 bg-canvas px-5 pb-5 pt-2 sm:px-8">
+            <div className="mx-auto w-full max-w-[800px]">
+              <form
+                className="rounded-[22px] border border-stone-200 bg-white p-3 shadow-soft"
+                onSubmit={handleSubmit}
+              >
+                <label className="sr-only" htmlFor="message">
+                  Ask a question about your documents
+                </label>
+                <textarea
+                  className="min-h-[72px] w-full resize-none bg-transparent px-3 pt-2 text-sm text-ink outline-none placeholder:text-stone-400 disabled:cursor-not-allowed"
+                  disabled={!hasIndexedDocuments || isSending}
+                  id="message"
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={handleComposerKeyDown}
+                  placeholder={
+                    hasIndexedDocuments
+                      ? "Ask a question about your documents..."
+                      : "Index a document to start chatting..."
+                  }
+                  value={draft}
+                />
+                <div className="flex items-center justify-between px-1 pb-1">
+                  <p className="text-xs text-stone-400">
+                    {selectedDocument
+                      ? `Using ${selectedDocument.filename}`
+                      : hasIndexedDocuments
+                        ? "Searching all indexed documents"
+                        : "Select an indexed document to start chatting"}
+                  </p>
+                  <button
+                    aria-label="Send message"
+                    className="flex size-9 items-center justify-center rounded-xl bg-forest text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-400"
+                    disabled={!hasIndexedDocuments || isSending || !draft.trim()}
+                    type="submit"
+                  >
+                    {isSending ? (
+                      <LoaderCircle aria-hidden="true" className="animate-spin" size={17} />
+                    ) : (
+                      <ArrowUp aria-hidden="true" size={18} />
+                    )}
+                  </button>
+                </div>
+              </form>
+
+              <p className="mt-3 text-center text-xs text-stone-400">
+                Context can make mistakes. Check important details against your sources.
+              </p>
+            </div>
           </div>
         </section>
       </main>
