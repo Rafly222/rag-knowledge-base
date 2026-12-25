@@ -239,4 +239,4 @@ Omit `document_id` to search across all indexed documents. Set it to an indexed 
 
 ![Demo Website RAG (Gemini)](docs/assets/demo.gif)
 
-No application recording is included yet. Replace the placeholder with a real screen recording at `docs/assets/demo.gif`; the image above links to that intended GIF path.
+
